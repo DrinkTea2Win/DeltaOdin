@@ -1,6 +1,6 @@
 package render
 
-import core "core"
+import core "../core"
 
 Vertex :: struct {
 	pos:    [3]f32,

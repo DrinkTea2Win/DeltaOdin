@@ -1,7 +1,7 @@
 package render
 
 import "core:testing"
-import core "core"
+import core "../core"
 
 test_mesh_registry :: proc() -> (reg: core.Registry) {
 	sample := `[{"id":1,"name":"stone","solid":true,"texture_tile":0},{"id":2,"name":"dirt","solid":true,"texture_tile":1},{"id":3,"name":"grass","solid":true,"texture_tile":2}]`
