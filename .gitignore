@@ -1,0 +1,8 @@
+/build/
+/assets/placeholder_atlas.png
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+.DS_Store
