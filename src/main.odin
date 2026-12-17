@@ -35,4 +35,22 @@ main :: proc() {
 	for b in reg.blocks {
 		fmt.printfln("  [%d] %s (solid=%v, tile=%d)", b.id, b.name, b.solid, b.texture_tile)
 	}
+
+	test_chunk: core.Chunk_Section
+	for y in 0..<4 {
+		id: u16
+		switch y {
+		case 0, 1: id = 1
+		case 2: id = 2
+		case 3: id = 3
+		}
+		for z in 0..<4 {
+			for x in 0..<4 {
+				core.chunk_set(&test_chunk, x, y, z, id)
+			}
+		}
+	}
+	test_faces := core.build_section_faces(&test_chunk, &reg)
+	defer delete(test_faces)
+	fmt.printfln("Test 4x4x4 cube: blocks=64, visible_faces=%d", len(test_faces))
 }
