@@ -2,12 +2,14 @@
 #include <android/log.h>
 #include <android/input.h>
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define LOG_TAG "OdinEyes"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -295,7 +297,9 @@ void android_main(struct android_app *app) {
         if (app->destroyRequested) break;
         if (engine.display != EGL_NO_DISPLAY && engine.surface != EGL_NO_SURFACE &&
             engine.context != EGL_NO_CONTEXT) {
-            render_frame(&engine, (double)ALooper_getNowUs() / 1000000.0);
+            struct timespec now;
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            render_frame(&engine, (double)now.tv_sec + (double)now.tv_nsec / 1000000000.0);
         }
     }
     if (engine.program) glDeleteProgram(engine.program);

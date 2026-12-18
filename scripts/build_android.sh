@@ -24,7 +24,6 @@ need_cmd() {
 }
 
 need_cmd zip
-need_cmd odin
 need_cmd keytool
 
 [[ -d "$SDK_ROOT" ]] || fail "Android SDK not found at $SDK_ROOT (set ANDROID_SDK_ROOT)"
@@ -60,7 +59,7 @@ ODIN_CORE_SO="$BUILD_DIR/libodineyes_core.so"
 HAVE_ODIN_CORE=0
 
 echo "==> Trying Odin Android ARM64 shared library"
-if odin build "$ROOT_DIR/src/platform" -build-mode:shared -target:android_arm64 -out:"$ODIN_CORE_SO"; then
+if command -v odin >/dev/null 2>&1 && odin build "$ROOT_DIR/src/platform" -build-mode:shared -target:android_arm64 -out:"$ODIN_CORE_SO"; then
     if [[ -f "$ODIN_CORE_SO" ]]; then
         HAVE_ODIN_CORE=1
         echo "==> Odin bridge built: $ODIN_CORE_SO"
@@ -73,8 +72,10 @@ else
 fi
 
 C_FLAGS=(-std=c11 -O2 -fPIC -shared -Wno-unused-parameter)
+ODIN_LINK_FLAGS=()
 if [[ "$HAVE_ODIN_CORE" -eq 1 ]]; then
-    C_FLAGS+=(-DHAVE_ODIN_CORE -L"$BUILD_DIR" -lodineyes_core)
+    C_FLAGS+=(-DHAVE_ODIN_CORE)
+    ODIN_LINK_FLAGS+=(-L"$BUILD_DIR" -lodineyes_core)
 fi
 
 echo "==> Building NativeActivity / EGL / GLES 3.0 library"
@@ -82,6 +83,7 @@ echo "==> Building NativeActivity / EGL / GLES 3.0 library"
     -I"$GLUE_DIR" \
     "$ROOT_DIR/packaging/android/native_main.c" \
     "$GLUE_DIR/android_native_app_glue.c" \
+    "${ODIN_LINK_FLAGS[@]}" \
     -Wl,-soname,libodineyes.so \
     -landroid -llog -lEGL -lGLESv3 -ldl -lm \
     -o "$STAGE_DIR/lib/arm64-v8a/libodineyes.so"
