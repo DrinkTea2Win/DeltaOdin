@@ -269,7 +269,6 @@ static int32_t handle_input(struct android_app *app, AInputEvent *event) {
 }
 
 void android_main(struct android_app *app) {
-    app_dummy();
     Engine engine;
     memset(&engine, 0, sizeof(engine));
     engine.display = EGL_NO_DISPLAY;

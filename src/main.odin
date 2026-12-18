@@ -4,6 +4,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import core "core"
+import registry_io "./registry_io"
 
 Profile :: struct {
 	name:       string   `json:"name"`,
@@ -22,8 +23,7 @@ main :: proc() {
 		fmt.eprintln("error: failed to parse data/profile.json")
 		os.exit(1)
 	}
-
-	reg, r_ok := core.load_registry("data/blocks.json")
+	reg, r_ok := registry_io.load_registry("data/blocks.json")
 	if !r_ok {
 		fmt.eprintln("error: failed to load data/blocks.json")
 		os.exit(1)
@@ -35,7 +35,6 @@ main :: proc() {
 	for b in reg.blocks {
 		fmt.printfln("  [%d] %s (solid=%v, tile=%d)", b.id, b.name, b.solid, b.texture_tile)
 	}
-
 	test_chunk: core.Chunk_Section
 	for y in 0..<4 {
 		id: u16

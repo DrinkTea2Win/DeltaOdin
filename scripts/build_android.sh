@@ -43,7 +43,7 @@ fi
 
 TOOLCHAIN="$NDK_ROOT/toolchains/llvm/prebuilt"
 HOST_TAG=""
-for candidate in linux-x86_64 linux-aarch64 darwin-x86_64 darwin-arm64; do
+for candidate in linux-x86_64 linux-aarch64 linux-arm64 darwin-x86_64 darwin-arm64; do
     if [[ -d "$TOOLCHAIN/$candidate/bin" ]]; then HOST_TAG="$candidate"; break; fi
 done
 [[ -n "$HOST_TAG" ]] || fail "could not find an NDK host toolchain under $TOOLCHAIN"
@@ -55,41 +55,61 @@ need_file "$GLUE_DIR/android_native_app_glue.c"
 
 mkdir -p "$BUILD_DIR" "$STAGE_DIR/lib/arm64-v8a"
 rm -f "$STAGE_DIR/lib/arm64-v8a/"*.so
-ODIN_CORE_SO="$BUILD_DIR/libodineyes_core.so"
+ODIN_CORE_OBJ="$BUILD_DIR/odin_core.o"
+ODIN_LOG="$BUILD_DIR/odin_core_build.log"
 HAVE_ODIN_CORE=0
 
-echo "==> Trying Odin Android ARM64 shared library"
-if command -v odin >/dev/null 2>&1 && odin build "$ROOT_DIR/src/platform" -build-mode:shared -target:android_arm64 -out:"$ODIN_CORE_SO"; then
-    if [[ -f "$ODIN_CORE_SO" ]]; then
+if command -v odin >/dev/null 2>&1; then
+    echo "==> Building Odin core object (freestanding ARM64)"
+    rm -f "$ODIN_CORE_OBJ"
+    if odin build "$ROOT_DIR/src/platform" -target:freestanding_arm64 -build-mode:obj -no-crt -out:"$ODIN_CORE_OBJ" >"$ODIN_LOG" 2>&1 && [[ -f "$ODIN_CORE_OBJ" ]]; then
         HAVE_ODIN_CORE=1
-        echo "==> Odin bridge built: $ODIN_CORE_SO"
+        echo "==> Odin freestanding object built: $ODIN_CORE_OBJ"
     else
-        echo "warning: Odin reported success but did not produce $ODIN_CORE_SO; using C-only viewer" >&2
+        echo "warning: freestanding_arm64 object build failed; trying linux_arm64 PIC." >&2
+        sed 's/^/odin: /' "$ODIN_LOG" >&2
+        rm -f "$ODIN_CORE_OBJ"
+        if odin build "$ROOT_DIR/src/platform" -target:linux_arm64 -build-mode:obj -reloc-mode:pic -out:"$ODIN_CORE_OBJ" >"$ODIN_LOG" 2>&1 && [[ -f "$ODIN_CORE_OBJ" ]]; then
+            HAVE_ODIN_CORE=1
+            echo "==> Odin linux_arm64 PIC object built: $ODIN_CORE_OBJ"
+        else
+            echo "error: linux_arm64 PIC object build also failed; continuing with C-only viewer." >&2
+            sed 's/^/odin: /' "$ODIN_LOG" >&2
+            rm -f "$ODIN_CORE_OBJ"
+        fi
     fi
 else
-    echo "warning: this Odin toolchain could not produce an Android ARM64 shared library with the default runtime/linker settings." >&2
-    echo "warning: packaging the standalone C NativeActivity; the optional Odin face-count bridge is disabled." >&2
+    echo "warning: Odin compiler not found; continuing with C-only viewer." >&2
 fi
 
-C_FLAGS=(-std=c11 -O2 -fPIC -shared -Wno-unused-parameter)
-ODIN_LINK_FLAGS=()
-if [[ "$HAVE_ODIN_CORE" -eq 1 ]]; then
-    C_FLAGS+=(-DHAVE_ODIN_CORE)
-    ODIN_LINK_FLAGS+=(-L"$BUILD_DIR" -lodineyes_core)
-fi
+build_native() {
+    local include_odin="$1"
+    local -a odin_flags=()
+    if [[ "$include_odin" -eq 1 ]]; then
+        odin_flags+=(-DHAVE_ODIN_CORE "$ODIN_CORE_OBJ")
+    fi
+    "$CLANG" -std=c11 -O2 -fPIC -shared -Wno-unused-parameter \
+        "${odin_flags[@]}" \
+        -I"$GLUE_DIR" \
+        "$ROOT_DIR/packaging/android/native_main.c" \
+        "$GLUE_DIR/android_native_app_glue.c" \
+        -Wl,-soname,libodineyes.so \
+        -landroid -llog -lEGL -lGLESv3 -ldl -lm \
+        -o "$STAGE_DIR/lib/arm64-v8a/libodineyes.so"
+}
 
 echo "==> Building NativeActivity / EGL / GLES 3.0 library"
-"$CLANG" "${C_FLAGS[@]}" \
-    -I"$GLUE_DIR" \
-    "$ROOT_DIR/packaging/android/native_main.c" \
-    "$GLUE_DIR/android_native_app_glue.c" \
-    "${ODIN_LINK_FLAGS[@]}" \
-    -Wl,-soname,libodineyes.so \
-    -landroid -llog -lEGL -lGLESv3 -ldl -lm \
-    -o "$STAGE_DIR/lib/arm64-v8a/libodineyes.so"
-
 if [[ "$HAVE_ODIN_CORE" -eq 1 ]]; then
-    cp "$ODIN_CORE_SO" "$STAGE_DIR/lib/arm64-v8a/libodineyes_core.so"
+    if build_native 1; then
+        echo "==> Odin core object linked into libodineyes.so"
+    else
+        echo "error: Android linker rejected odin_core.o; retrying standalone C viewer." >&2
+        HAVE_ODIN_CORE=0
+        rm -f "$STAGE_DIR/lib/arm64-v8a/libodineyes.so"
+        build_native 0
+    fi
+else
+    build_native 0
 fi
 
 MANIFEST="$ROOT_DIR/packaging/android/AndroidManifest.xml"
@@ -109,7 +129,7 @@ echo "==> Linking APK manifest"
     --version-code 1 \
     --version-name 0.1.0
 
-echo "==> Adding arm64-v8a native libraries"
+echo "==> Adding arm64-v8a native library"
 (
     cd "$STAGE_DIR"
     zip -q -r "$UNSIGNED" lib
