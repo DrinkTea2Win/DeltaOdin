@@ -1,9 +1,11 @@
 package platform
 
+import "base:runtime"
 import core "../core"
 
 @(export)
 odineyes_demo_face_count :: proc "c" () -> i32 {
+	context = runtime.default_context()
 	blocks := [?]core.Block_Def{
 		{id = 1, name = "stone", solid = true, texture_tile = 0},
 		{id = 2, name = "dirt", solid = true, texture_tile = 1},
